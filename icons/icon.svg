@@ -47,9 +47,6 @@
     <use href="#r" transform="rotate(337.5 256 236)"/>
   </g>
   <circle cx="256" cy="236" r="230" fill="url(#glow)"/>
-  <!-- halo -->
-  <ellipse cx="256" cy="150" rx="58" ry="15" fill="none" stroke="#ffd98a" stroke-width="16" opacity=".55" filter="url(#soft)"/>
-  <ellipse cx="256" cy="150" rx="58" ry="15" fill="none" stroke="#fff3cf" stroke-width="7"/>
   <!-- wings -->
   <g stroke="#ffcf7a" stroke-opacity=".55" stroke-width="3" stroke-linejoin="round">
     <path fill="url(#wing)" d="M226 262 C186 214 124 192 58 208 C80 236 90 270 84 306 C106 292 132 292 150 310 C164 294 188 294 204 312 C210 300 218 294 230 296 Z"/>
