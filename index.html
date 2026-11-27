@@ -64,7 +64,15 @@
     ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
     document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+          // check for a new version whenever the app comes back to the foreground
+          document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update(); });
+        }).catch(() => {});
+        // when a new version takes over, reload once so it shows immediately
+        let reloaded = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+      });
     }
   </script>
 </body>
