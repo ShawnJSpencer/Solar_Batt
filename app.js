@@ -36,6 +36,31 @@
 
   /* ---------------- state ---------------- */
   const Lo = (id, qty = 1, over = {}) => { const d = byId(D.devices, id); return { uid: rid(), ref: id, n: d.n, c: d.c, w: d.w, s: d.s, d: d.d, h: d.h, v: d.v, qty, solo: d.c === 'Shop & Tools', ...over }; };
+
+  /* Factory baseline: 2015 Keystone Bullet Premier Ultra Lite 26RBPR */
+  const C = (n, c, w, s, d, h, v, qty = 1, extra = {}) => ({ uid: rid(), ref: 'custom', n, c, w, s, d, h, v, qty, solo: false, src: '26RBPR', ...extra });
+  const RBPR = () => [
+    { ...Lo('rv-ac-13', 0, { n: '13,500 BTU ducted A/C', h: 6 }), src: '26RBPR' },
+    C('30,000 BTU furnace blower (12V)', 'Climate', 100, 200, 0.5, 10, 12),
+    C('8 cu ft 2-way fridge — on propane (12V controls)', 'Kitchen', 6, 6, 1, 24, 12),
+    C('8 cu ft 2-way fridge — on electric', 'Kitchen', 325, 325, 0.5, 24, 120, 0),
+    C('6 gal water heater — gas (DSI igniter)', 'RV & Camper', 6, 12, 0.3, 24, 12),
+    C('6 gal water heater — electric element', 'RV & Camper', 1440, 1440, 0.3, 24, 120, 0),
+    { ...Lo('rv-micro', 1, { n: 'Microwave', solo: true }), src: '26RBPR' },
+    C('42" LED TV', 'Electronics', 70, 70, 1, 3, 120),
+    C('Bluetooth stereo (12V)', 'Electronics', 15, 15, 1, 3, 12),
+    { ...Lo('rv-lights', 1, { n: 'LED ceiling lights (12V)' }), src: '26RBPR' },
+    C('Amber patio + awning LED lights (12V)', 'Lighting', 12, 12, 1, 3, 12),
+    C('Range hood fan + light (12V)', 'Kitchen', 25, 25, 1, 0.5, 12),
+    C('Bath vent fan (12V)', 'Climate', 30, 30, 1, 0.5, 12),
+    { ...Lo('rv-pump', 1, { n: 'Water pump (12V)' }), src: '26RBPR' },
+    { ...Lo('rv-awning', 1, { n: 'Power awning motor (12V)', solo: true }), src: '26RBPR' },
+    C('Slide-out motors (2 slides, 12V)', 'RV & Camper', 360, 480, 1, 0.02, 12, 1, { solo: true }),
+    { ...Lo('rv-jack', 1, { n: 'Power tongue jack (12V)', solo: true }), src: '26RBPR' },
+    { ...Lo('rv-detector', 1, { n: 'LP/CO + smoke detectors, monitor panel (parasitic)' }), src: '26RBPR' },
+    { ...Lo('phone', 2), src: 'you' },
+    { ...Lo('coffee', 1, { solo: true }), src: 'you' }
+  ];
   const sysDefaults = { type: 'station', stationId: 'j-e2000v2', expIdx: 0, expN: 0, bankId: 'eg4-lp4v2', bankN: 2, invId: 'eg4-6000xp', mpptId: 'vic-150-45' };
   function defaults() {
     return {
@@ -48,7 +73,7 @@
           cfg: { dod: 0.9, effAC: 0.88 }
         },
         camper: {
-          loads: [Lo('rv-lights'), Lo('rv-pump'), Lo('rv-furnace'), Lo('maxxfan'), Lo('tv-rv'), Lo('phone', 2), Lo('laptop'), Lo('coffee'), Lo('rv-detector'), Lo('starlink-mini')],
+          loads: RBPR(),
           system: { ...sysDefaults, type: 'bank', bankId: 'eg4-lp4-12', bankN: 1, invId: 'vic-mp-12', mpptId: 'vic-150-45', stationId: 'a-c2000g2' },
           solar: { panelId: 'rich-200-b', count: 4, mount: 'flat', roofW: 7, roofL: 18, setback: 4, tmin: -25, derate: 0.75 },
           cfg: { dod: 0.9, effAC: 0.88 }
@@ -119,18 +144,18 @@
   function analyze(p, sys) {
     const cfg = p.cfg;
     let runAC = 0, runDC = 0, avgAC = 0, avgDC = 0, dayAC = 0, dayDC = 0, has240 = [], bigDC = [];
-    let soloRun = 0, soloItem = null;
+    let soloRun = 0, soloItem = null, dcSolo = 0;
     const acItems = [];
     p.loads.forEach(l => {
       const q = +l.qty || 0; if (!q) return;
       const w = l.w * q;
-      if (l.v === 12) { runDC += w; avgDC += w * l.d; dayDC += w * l.d * l.h; if (l.w > 120) bigDC.push(l); return; }
+      if (l.v === 12) { if (l.solo) dcSolo = Math.max(dcSolo, l.w); else runDC += w; avgDC += w * l.d; dayDC += w * l.d * l.h; if (l.w > 120) bigDC.push(l); return; }
       avgAC += w * l.d; dayAC += w * l.d * l.h; if (l.v === 240) has240.push(l);
       acItems.push(l);
       if (l.solo) { if (l.w > soloRun) { soloRun = l.w; soloItem = l; } } else runAC += w;
     });
     // tools flagged "one at a time" only count the biggest one toward the running load
-    const baseRun = runAC; runAC += soloRun;
+    const baseRun = runAC; runAC += soloRun; runDC += dcSolo;
     let startAC = runAC, bump = 0, bumpItem = null;
     acItems.forEach(l => {
       const pk = l.solo ? baseRun + l.s : runAC + (l.s - l.w);
@@ -302,7 +327,7 @@
       const amps = l.v === 12 ? `${fmt(l.w / 12, 1)} A @12V` : `${fmt(l.w / l.v, 1)} A @${l.v}V`;
       return `<div class="load">
         <div class="load-ico" style="color:${CAT_COLORS[l.c] || '#9aa4b2'};background:${(CAT_COLORS[l.c] || '#9aa4b2')}18">${IC[l.c] || IC.Custom}</div>
-        <div style="min-width:0;cursor:pointer" data-act="edit" data-uid="${l.uid}"><div class="load-name">${esc(l.n)}</div><div class="load-sub">${fmtW(l.w)} run · ${fmtW(l.s)} start · ${amps}${l.d < 1 ? ` · ${Math.round(l.d * 100)}% duty` : ''}${l.solo ? ' · one at a time' : ''}</div></div>
+        <div style="min-width:0;cursor:pointer" data-act="edit" data-uid="${l.uid}"><div class="load-name">${esc(l.n)}</div><div class="load-sub">${fmtW(l.w)} run · ${fmtW(l.s)} start · ${amps}${l.d < 1 ? ` · ${Math.round(l.d * 100)}% duty` : ''}${l.solo ? ' · one at a time' : ''}${l.src === '26RBPR' ? ' · <span style="color:var(--cyan)">26RBPR factory</span>' : ''}${l.qty === 0 ? ' · <span style="color:var(--gold)">off — set qty to 1 to use</span>' : ''}</div></div>
         <div class="stepper"><button data-act="qty" data-uid="${l.uid}" data-d="-1">−</button><span>${l.qty}</span><button data-act="qty" data-uid="${l.uid}" data-d="1">+</button></div>
         <div class="unit"><input class="num" type="number" min="0" value="${l.w}" data-in="load" data-f="w" data-uid="${l.uid}" aria-label="Running watts"><i>W</i></div>
         <div><div class="range-val"><span>Hours/day</span><b id="h-${l.uid}">${fmt(l.h, l.h < 1 ? 2 : 1)} h</b></div><input type="range" min="0" max="24" step="0.25" value="${l.h}" style="--p:${l.h / 24 * 100}%" data-in="load" data-f="h" data-uid="${l.uid}" aria-label="Hours per day"></div>
@@ -363,7 +388,7 @@
       </div>
 
       <div class="card mt" style="--i:2">
-        <div class="card-head"><h2>Devices <span class="dim">(${p.loads.length})</span></h2><div class="row"><button class="btn sm ghost" data-act="reset">Reset project</button><button class="btn sm" data-act="add-device">${IC.plus} Add</button></div></div>
+        <div class="card-head"><h2>Devices <span class="dim">(${p.loads.length})</span></h2><div class="row">${S.project === 'camper' ? '<button class="btn sm" data-act="rbpr">Load 26RBPR baseline</button>' : ''}<button class="btn sm ghost" data-act="reset">Reset project</button><button class="btn sm" data-act="add-device">${IC.plus} Add</button></div></div>
         <div class="load-head"><span></span><span>Device</span><span>Qty</span><span>Watts</span><span>Use per day</span><span style="text-align:right">Energy</span><span></span></div>
         <div class="loads">${loadsHtml}</div>
       </div>
@@ -785,6 +810,7 @@
       case 'cmp-bat': case 'cmp-pan': { const k = a === 'cmp-bat' ? 'bat' : 'pan', arr = S.compare[k], i = arr.indexOf(el.dataset.id); if (i >= 0) arr.splice(i, 1); else { arr.push(el.dataset.id); if (arr.length > 5) arr.shift(); } if (sheet.classList.contains('open')) { const d = sheetBody.querySelector('.detail [data-act^="use-"]'); if (d) sheetBody.innerHTML = detailSheet(k === 'pan' ? 'panel' : (byId(D.stations, el.dataset.id) ? 'station' : 'bank'), el.dataset.id); } render(false); toast(i >= 0 ? 'Removed from compare' : 'Added to compare'); break; }
       case 'detail': openSheet(detailSheet(el.dataset.kind, el.dataset.id)); break;
       case 'photo': { const u = $('#photoUrl').value.trim(); if (u) S.photos[el.dataset.id] = u; else delete S.photos[el.dataset.id]; save(); render(false); const k = el.closest('.detail'); openSheet(detailSheet(byId(D.stations, el.dataset.id) ? 'station' : byId(D.banks, el.dataset.id) ? 'bank' : byId(D.inverters, el.dataset.id) ? 'inv' : 'panel', el.dataset.id)); toast(u ? 'Photo saved' : 'Photo removed'); break; }
+      case 'rbpr': if (confirm('Replace the Camper device list with the 2015 Bullet Premier 26RBPR factory baseline?')) { p.loads = RBPR(); render(false); toast('Loaded 26RBPR factory baseline'); } break;
       case 'pmode': S.ui.priceMode = el.dataset.m; render(false); toast(S.ui.priceMode === 'list' ? 'Showing list prices' : 'Showing deal prices'); break;
       case 'bat-tab': S.ui.batTab = el.dataset.t; S.ui.brand = 'All'; render(false); break;
       case 'brand': S.ui.brand = el.dataset.b; render(false); break;
