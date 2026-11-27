@@ -307,6 +307,16 @@
   const priceBar = () => `<div class="pricebar"><div class="seg">${[['deal', 'Deal price'], ['list', 'List price']].map(([k, l]) => `<button class="${S.ui.priceMode === k ? 'on' : ''}" data-act="pmode" data-m="${k}">${l}</button>`).join('')}</div>
     <span class="muted small">${S.ui.priceMode === 'deal' ? 'Prices marked <b class="saletxt">Sale</b> were seen around Black Friday 2026 and may end soon. Switch to List price to see what they normally cost.' : 'Showing regular list (MSRP) prices. Items marked “typical” have no separate list price on file.'}</span></div>`;
 
+
+  const SOLAR_STEPS = [200, 400, 600, 800, 1000, 1200, 1400, 1600];
+  function solarChips(p) {
+    const pan = byId(D.panels, p.solar.panelId) || D.panels[0], cur = p.solar.count * pan.w;
+    return `<div class="solar-pick"><span class="muted small">Solar array</span><div class="chips" style="margin:0">${SOLAR_STEPS.map(w => {
+      const n = Math.max(1, Math.round(w / pan.w)), real = n * pan.w;
+      return `<button class="chip ${cur === w ? 'on' : ''}" data-act="solar-w" data-w="${w}" ${real !== w ? `data-tip="${esc(`${pan.w} W panels → ${n} panel${n > 1 ? 's' : ''} = ${fmtW(real)}`)}"` : ''}>${fmtW(w)}</button>`;
+    }).join('')}<button class="chip ${cur === 0 ? 'on' : ''}" data-act="solar-w" data-w="0">None</button></div></div>`;
+  }
+
   /* ---------------- POWER view ---------------- */
   function vPower() {
     const p = P(), sys = system(p), an = analyze(p, sys), sol = solar(p, sys, an), m = S.month;
@@ -397,6 +407,7 @@
         <div class="card">
           <div class="card-head"><div><h2>Battery over 3 days</h2><div class="muted small">${MONTHS[m]} sun in Salem, UT · ${fmtW(sol.arrayW)} of ${esc(sol.pan.brand)} panels</div></div>
             <select class="num" style="width:auto" data-in="month" aria-label="Month">${MONTHS.map((x, i) => `<option value="${i}" ${i === m ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+          ${solarChips(p)}
           ${R.line({ series: [{ name: 'With solar', data: sim.A, color: '#f6c66b', area: true, suffix: '%' }, { name: 'No solar', data: sim.B, color: '#5fe1ff', dash: '5 5', width: 1.8, suffix: '%' }],
             labels: sim.A.map((_, i) => i % 12 === 0 ? (i % 24 === 0 ? `Day ${i / 24 + 1}` : 'noon') : ''), yMax: 100, ySuffix: '%', H: 250,
             bands: [0, 1, 2].map(d => ({ from: d * 24 + sim.rise, to: d * 24 + sim.set, color: '#f6c66b', op: .06 })),
@@ -528,6 +539,7 @@
               <div class="chips">${pan.frame === 'Black' && pan.back === 'Black' ? '<span class="chip green">All black</span>' : `<span class="chip red">${pan.frame} frame · ${esc(pan.back)} back</span>`}<span class="chip">${fmt(pan.L, 1)}×${fmt(pan.W, 1)}"</span><span class="chip">${pan.lb} lb</span></div></div>
           </div>
           <hr class="sep">
+          ${solarChips(p)}
           <div class="row between"><div><div class="stat-label">Panels</div><div class="muted small">roof fits ${f.fit} (${f.o})</div></div>
             <div class="row"><div class="stepper"><button data-act="pcount" data-d="-1">−</button><span>${sp.count}</span><button data-act="pcount" data-d="1">+</button></div><button class="btn sm" data-act="fill-roof">Fill roof</button></div></div>
         </div>
@@ -816,6 +828,13 @@
       case 'brand': S.ui.brand = el.dataset.b; render(false); break;
       case 'cmp-tab': S.ui.cmpTab = el.dataset.t; render(false); break;
       case 'mount': p.solar.mount = el.dataset.m; render(false); break;
+      case 'solar-w': {
+        const w = +el.dataset.w, pan = byId(D.panels, p.solar.panelId);
+        const n = w ? Math.max(1, Math.round(w / pan.w)) : 0;
+        p.solar.count = n; render(false);
+        toast(!w ? 'No solar' : n * pan.w === w ? `${fmtW(w)} = ${n} × ${pan.w} W panels` : `Closest with ${pan.w} W panels: ${n} = ${fmtW(n * pan.w)}`);
+        break;
+      }
       case 'pcount': p.solar.count = Math.max(0, p.solar.count + +el.dataset.d); render(false); break;
       case 'fill-roof': { const f = roofFit(p.solar, byId(D.panels, p.solar.panelId)); p.solar.count = f.fit; render(false); toast(`${f.fit} panels fit`); break; }
       case 'scroll-panels': document.getElementById('panels')?.scrollIntoView({ behavior: 'smooth' }); break;

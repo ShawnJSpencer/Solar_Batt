@@ -362,3 +362,6 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 @media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }
 /* frosted strip behind the iOS status bar so content doesn't scroll under the clock */
 body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--safe-t); background: rgba(6,8,13,.88); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); z-index: 45; pointer-events: none; }
+
+.solar-pick { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 14px; }
+.solar-pick .chip { padding: 6px 11px; }
