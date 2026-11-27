@@ -22,7 +22,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--text); }
+html, body { margin: 0; background: var(--bg); color: var(--text); touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, system-ui, sans-serif;
   font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; min-height: 100vh;
@@ -43,7 +43,7 @@ a:hover { text-decoration: underline; }
 .app { position: relative; z-index: 1; display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; }
 
 /* sidebar */
-.sidebar { position: sticky; top: 0; height: 100vh; padding: 26px 18px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 26px; background: linear-gradient(180deg, rgba(10,13,20,.85), rgba(6,8,13,.6)); backdrop-filter: blur(20px); }
+.sidebar { position: sticky; top: 0; height: 100vh; height: 100dvh; padding: calc(26px + var(--safe-t)) 18px calc(20px + var(--safe-b)); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 26px; background: linear-gradient(180deg, rgba(10,13,20,.85), rgba(6,8,13,.6)); backdrop-filter: blur(20px); }
 .brand { display: flex; align-items: center; gap: 12px; }
 .brand-icon { width: 44px; height: 44px; border-radius: 12px; box-shadow: 0 0 30px rgba(246,198,107,.25); }
 .brand.small .brand-icon { width: 34px; height: 34px; border-radius: 9px; }
@@ -65,7 +65,7 @@ a:hover { text-decoration: underline; }
 .topbar, .tabbar { display: none; }
 
 /* main view */
-.view { padding: 34px 40px 80px; max-width: 1380px; width: 100%; outline: none; }
+.view { padding: calc(34px + var(--safe-t)) 40px calc(80px + var(--safe-b)); max-width: 1380px; width: 100%; outline: none; }
 .view-enter { animation: viewIn .55s var(--ease) both; }
 @keyframes viewIn { from { opacity: 0; transform: translateY(14px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
 .stagger > * { animation: viewIn .6s var(--ease) both; animation-delay: calc(var(--i, 0) * 55ms); }
@@ -354,3 +354,8 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 .saletxt { color: var(--amber); }
 .pricebar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; padding: 12px 14px; border-radius: 14px; background: rgba(255,154,60,.06); border: 1px solid rgba(255,154,60,.18); }
 .pricebar .muted { flex: 1; min-width: 220px; }
+
+/* iOS zooms into inputs under 16px — keep them at 16px on touch devices */
+@media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }
+/* frosted strip behind the iOS status bar so content doesn't scroll under the clock */
+body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--safe-t); background: rgba(6,8,13,.88); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); z-index: 45; pointer-events: none; }

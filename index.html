@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Solar Batt — Battery & Solar Planner</title>
   <meta name="description" content="Battery runtime, startup surge and solar array planner for power stations, server-rack batteries and all-black solar panels.">
   <meta name="theme-color" content="#06080d">
@@ -60,6 +60,9 @@
   <script src="render.js"></script>
   <script src="app.js"></script>
   <script>
+    // block pinch-zoom (iOS ignores user-scalable=no in some cases)
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+    document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
     }

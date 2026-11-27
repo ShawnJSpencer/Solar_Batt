@@ -1,4 +1,4 @@
-const CACHE = 'solarbatt-v5';
+const CACHE = 'solarbatt-v6';
 const FILES = [
   './', 'index.html', 'styles.css', 'data.js', 'render.js', 'app.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/icon-maskable-512.png'
