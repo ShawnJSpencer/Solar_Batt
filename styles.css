@@ -279,7 +279,8 @@ select.num { appearance: none; background-image: linear-gradient(45deg, transpar
 .detail { display: grid; grid-template-columns: 1fr 1.1fr; gap: 26px; }
 .detail-img { border-radius: 18px; background: radial-gradient(ellipse at 50% 35%, rgba(255,255,255,.08), transparent 65%); border: 1px solid var(--line); }
 .detail-img .prod-svg, .detail-img img { width: 100%; display: block; }
-.kv { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kv b { overflow-wrap: anywhere; }
 .kv div { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid var(--line); }
 .kv span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
 .kv b { font-size: 15px; }
@@ -314,7 +315,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
   .top-projects { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
   .top-projects button { border: 0; background: none; padding: 6px 11px; border-radius: 9px; font-size: 13px; font-weight: 650; color: var(--muted); cursor: pointer; transition: .25s; }
   .top-projects button.on { background: rgba(255,255,255,.12); color: var(--text); }
-  .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 8px 8px calc(8px + var(--safe-b)); background: rgba(8,10,16,.86); backdrop-filter: blur(22px) saturate(1.5); -webkit-backdrop-filter: blur(22px) saturate(1.5); border-top: 1px solid var(--line); }
+  .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 6px 8px max(6px, calc(var(--safe-b) - 14px)); background: rgba(8,10,16,.86); backdrop-filter: blur(22px) saturate(1.5); -webkit-backdrop-filter: blur(22px) saturate(1.5); border-top: 1px solid var(--line); }
   .tabbar button { display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: none; color: var(--dim); font-size: 10.5px; font-weight: 650; padding: 6px 0; cursor: pointer; transition: .25s; }
   .tabbar button svg { width: 23px; height: 23px; }
   .tabbar button.on { color: var(--gold); }
@@ -322,10 +323,12 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
   .g3, .g2 { grid-template-columns: 1fr; }
   .span2, .span3 { grid-column: auto; }
   .load-head { display: none; }
-  .load { grid-template-columns: 40px 1fr auto; grid-template-areas: "ico name del" "qty w w" "hrs hrs hrs"; row-gap: 10px; }
+  .load { grid-template-columns: 40px 66px 1fr auto; grid-template-areas: "ico name name del" "qty qty w w" "hrs hrs hrs hrs"; row-gap: 10px; }
+  .load .stepper { justify-self: start; }
   .load > :nth-child(1) { grid-area: ico; } .load > :nth-child(2) { grid-area: name; } .load > :nth-child(3) { grid-area: qty; }
   .load > :nth-child(4) { grid-area: w; } .load > :nth-child(5) { grid-area: hrs; } .load > :nth-child(6) { display: none; } .load > :nth-child(7) { grid-area: del; }
-  .detail { grid-template-columns: 1fr; }
+  .detail { grid-template-columns: minmax(0, 1fr); }
+  .detail .row input { min-width: 0; }
   .sheet-panel { left: 0; right: 0; top: auto; bottom: 0; width: 100%; max-height: 92vh; border-radius: 24px 24px 0 0; transform: translateY(100%); padding: 24px 18px calc(24px + var(--safe-b)); }
   .sheet.open .sheet-panel { transform: none; }
 }
@@ -346,3 +349,8 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 /* re-renders inside the same view: no entrance animations, values morph instead */
 .still .stagger > *, .still .area-in, .still .bar-in, .still .dot, .still .rank-bar i, .still .gauge-arc, .still .meter > i, .still .donut .seg, .still .roof g { animation: none !important; }
 .still .draw { animation: none; stroke-dashoffset: 0; }
+
+.chip.sale { color: #1a1205; background: linear-gradient(135deg, #ffe3a3, #ff9a3c); border-color: transparent; font-weight: 700; }
+.saletxt { color: var(--amber); }
+.pricebar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; padding: 12px 14px; border-radius: 14px; background: rgba(255,154,60,.06); border: 1px solid rgba(255,154,60,.18); }
+.pricebar .muted { flex: 1; min-width: 220px; }

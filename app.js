@@ -62,12 +62,13 @@
       },
       compare: { bat: ['j-e2000v2', 'a-c2000g2', 'e-dp3', 'b-ac200l'], pan: ['rec-np3-b', 'qcells-blk', 'aptos-400', 'rich-200-b'] },
       photos: {},
-      ui: { batTab: 'station', brand: 'All', sort: 'price', q: '', black: true, panSort: 'w', cmpTab: 'bat' }
+      ui: { batTab: 'station', brand: 'All', sort: 'price', q: '', black: true, panSort: 'w', cmpTab: 'bat', priceMode: 'deal' }
     };
   }
   let S;
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
   if (!S || S.v !== 1) S = defaults();
+  if (!S.ui.priceMode) S.ui.priceMode = 'deal';
   const P = () => S.projects[S.project];
   let saveT;
   const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }, 150); };
@@ -77,6 +78,8 @@
   const fmtW = w => w >= 1000 ? `${fmt(w / 1000, w >= 10000 ? 0 : 1)} kW` : `${fmt(w)} W`;
   const fmtWh = w => w >= 1000 ? `${fmt(w / 1000, w >= 10000 ? 1 : 2)} kWh` : `${fmt(w)} Wh`;
   const money = v => '$' + fmt(v, v % 1 && v < 1000 ? 2 : 0);
+  const pr = x => (S.ui.priceMode === 'list' && x.msrp) ? x.msrp : x.price;
+  const onSale = x => x.msrp && x.msrp > x.price;
   const nominalV = v => v < 14 ? 12 : v < 30 ? 24 : 48;
 
   function system(p) {
@@ -89,7 +92,7 @@
         kind: 'station', prod: st, opt, expN: n,
         name: `${st.brand} ${st.model}`, sub: n ? `+ ${n}× ${opt.model}` : 'Single unit',
         wh: st.wh + (opt ? n * opt.wh : 0), contW: st.out, surgeW: st.surge, ac240: !!st.ac240,
-        solarW: st.solarW, vocMax: st.voc[1], vminIn: st.voc[0], price: st.price + (opt ? n * opt.price : 0),
+        solarW: st.solarW, vocMax: st.voc[1], vminIn: st.voc[0], price: pr(st) + (opt ? n * pr(opt) : 0),
         ctrl: 'Built-in MPPT', est: st.est || (n && opt.est), limitCont: 'inverter', limitSurge: 'inverter'
       };
     }
@@ -109,7 +112,7 @@
       battCont, battPeak, ac240: inv.ac240,
       solarW: usesMppt ? Math.round(mp.amps * nom * 1.15) : inv.pv, vocMax: usesMppt ? mp.voc : inv.voc, vminIn: nom * 1.25,
       ctrl: usesMppt ? mp.model : `${inv.model} built-in MPPT`,
-      price: n * b.price + inv.price + (usesMppt ? mp.price : 0), est: b.est || inv.est
+      price: n * pr(b) + pr(inv) + (usesMppt ? pr(mp) : 0), est: b.est || inv.est
     };
   }
 
@@ -190,7 +193,7 @@
     return {
       pan, n, arrayW, inW, psh, daily, kCold, vocC, S, P: Pn, uneven, fit, notes,
       stringVoc: S * vocC, stringVmp: S * pan.vmp, current: Pn * pan.isc,
-      cost: n * pan.price, area: n * pan.L * pan.W / 144,
+      cost: n * pr(pan), area: n * pan.L * pan.W / 144,
       cover: daily.map(d => an.drawDay ? Math.min(1, d * 0.95 / an.drawDay) : 1),
       rechargeH: charge ? an.usable / (charge * 0.95) : Infinity
     };
@@ -268,6 +271,17 @@
     return { store: x.url || (D.brands[x.brand] || {}).site, amazon: `https://www.amazon.com/s?k=${q}`, shop: `https://www.google.com/search?tbm=shop&q=${q}` };
   };
 
+  function priceHtml(x, per) {
+    const list = S.ui.priceMode === 'list';
+    let h = `<div class="price"><b>${money(pr(x))}</b>`;
+    if (onSale(x)) h += list ? `<span class="chip">deal ${money(x.price)}</span>` : `<s>${money(x.msrp)}</s><span class="chip sale">Sale</span>`;
+    else if (!x.msrp) h += `<span class="chip" title="No list price on file">typical</span>`;
+    return h + (per ? `<span class="per">${per}</span>` : '') + '</div>';
+  }
+  const saleFlag = x => onSale(x) ? `<span class="chip sale">Sale −${Math.round((1 - x.price / x.msrp) * 100)}%</span>` : '';
+  const priceBar = () => `<div class="pricebar"><div class="seg">${[['deal', 'Deal price'], ['list', 'List price']].map(([k, l]) => `<button class="${S.ui.priceMode === k ? 'on' : ''}" data-act="pmode" data-m="${k}">${l}</button>`).join('')}</div>
+    <span class="muted small">${S.ui.priceMode === 'deal' ? 'Prices marked <b class="saletxt">Sale</b> were seen around Black Friday 2026 and may end soon. Switch to List price to see what they normally cost.' : 'Showing regular list (MSRP) prices. Items marked “typical” have no separate list price on file.'}</span></div>`;
+
   /* ---------------- POWER view ---------------- */
   function vPower() {
     const p = P(), sys = system(p), an = analyze(p, sys), sol = solar(p, sys, an), m = S.month;
@@ -328,7 +342,7 @@
               <div class="stat-label">Battery system</div>
               <div class="system-name">${esc(sys.name)}</div>
               <div class="muted small">${esc(sys.sub)}</div>
-              <div class="chips"><span class="chip gold">${fmtWh(sys.wh)}</span><span class="chip">${fmtW(sys.contW)} cont.</span><span class="chip">${fmtW(sys.surgeW)} surge</span><span class="chip">${sys.ac240 ? '120/240V' : '120V'}</span><span class="chip cyan">${money(sys.price)}</span></div>
+              <div class="chips"><span class="chip gold">${fmtWh(sys.wh)}</span><span class="chip">${fmtW(sys.contW)} cont.</span><span class="chip">${fmtW(sys.surgeW)} surge</span><span class="chip">${sys.ac240 ? '120/240V' : '120V'}</span><span class="chip cyan">${money(sys.price)}${S.ui.priceMode === 'list' ? ' list' : ''}</span></div>
             </div>
           </div>
           <div class="verdicts mt">
@@ -391,8 +405,8 @@
     return `<div class="rank">${rows.map((r, i) => {
       const c = r.a.canRun && r.a.canStart ? 'linear-gradient(90deg,#3ee08f,#5fe1ff)' : r.a.canRun ? 'linear-gradient(90deg,#f6c66b,#ff9a3c)' : 'linear-gradient(90deg,#ff9a3c,#ff5d6c)';
       const sel = cur.type === 'station' && cur.stationId === r.st.id;
-      return `<div class="rank-row ${sel ? 'sel' : ''}" data-act="use-station" data-id="${r.st.id}" data-tip="${esc(`<b>${r.st.brand} ${r.st.model}</b><br>${fmtWh(r.st.wh)} · ${fmtW(r.st.out)} / ${fmtW(r.st.surge)} surge<br>${money(r.st.price)}`)}">
-        <div class="rank-name">${esc(r.st.model)}<small>${esc(r.st.brand)} · ${money(r.st.price)}</small></div>
+      return `<div class="rank-row ${sel ? 'sel' : ''}" data-act="use-station" data-id="${r.st.id}" data-tip="${esc(`<b>${r.st.brand} ${r.st.model}</b><br>${fmtWh(r.st.wh)} · ${fmtW(r.st.out)} / ${fmtW(r.st.surge)} surge<br>${money(pr(r.st))}`)}">
+        <div class="rank-name">${esc(r.st.model)}<small>${esc(r.st.brand)} · ${money(pr(r.st))}</small></div>
         <div class="rank-bar"><i style="width:${clamp(r.a.runtime / max * 100, 2, 100)}%;background:${c};animation-delay:${i * 25}ms"></i></div>
         <div class="rank-val">${fmtDur(r.a.runtime)}</div></div>`;
     }).join('')}</div>`;
@@ -411,6 +425,7 @@
         <div class="search">${IC.search}<input type="search" placeholder="Search models…" value="${esc(u.q)}" data-in="q"></div>
         <select class="num" style="width:auto" data-in="sort">${[['price', 'Price: low → high'], ['ppk', '$ per kWh'], ['wh', 'Capacity'], ['out', 'Output']].map(([k, l]) => `<option value="${k}" ${u.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       </div>
+      <div style="--i:2">${priceBar()}</div>
       <div class="chips" style="--i:2;margin-bottom:18px">${brands.map(b => `<button class="chip ${u.brand === b ? 'on' : ''}" data-act="brand" data-b="${esc(b)}">${esc(b)}</button>`).join('')}</div>
       ${u.batTab === 'bank' ? `<div class="note" style="--i:2;margin-bottom:16px">Server-rack and 12V banks are sold per module and need an inverter (and sometimes a charge controller). Prices shown are per module; the system builder on the Power tab adds the inverter for you.</div>` : ''}
       <div class="products" id="prodList" style="--i:3">${batList()}</div>
@@ -421,7 +436,7 @@
     let list = u.batTab === 'station' ? D.stations : u.batTab === 'bank' ? D.banks : D.inverters;
     list = list.filter(x => (u.brand === 'All' || x.brand === u.brand) && (!q || `${x.brand} ${x.model}`.toLowerCase().includes(q)));
     const whOf = x => u.batTab === 'bank' ? x.v * x.ah : x.wh || 0;
-    const sorts = { price: (a, b) => a.price - b.price, ppk: (a, b) => a.price / (whOf(a) || 1) - b.price / (whOf(b) || 1), wh: (a, b) => whOf(b) - whOf(a), out: (a, b) => (b.out || b.contA * b.v) - (a.out || a.contA * a.v) };
+    const sorts = { price: (a, b) => pr(a) - pr(b), ppk: (a, b) => pr(a) / (whOf(a) || 1) - pr(b) / (whOf(b) || 1), wh: (a, b) => whOf(b) - whOf(a), out: (a, b) => (b.out || b.contA * b.v) - (a.out || a.contA * a.v) };
     list = [...list].sort(sorts[u.sort] || sorts.price);
     if (!list.length) return `<div class="empty">Nothing matches.</div>`;
     return list.map((x, i) => {
@@ -448,11 +463,11 @@
       }
       const whv = kind === 'station' ? x.wh : kind === 'bank' ? x.v * x.ah : 0;
       return `<article class="card prod" style="--i:${Math.min(i, 12)}" data-act="detail" data-kind="${kind}" data-id="${x.id}">
-        <div class="prod-img">${media(kind, x)}<div class="prod-flags">${flags}</div></div>
+        <div class="prod-img">${media(kind, x)}<div class="prod-flags">${saleFlag(x)}${flags}</div></div>
         <div class="prod-body">
           <div><div class="prod-brand" style="color:${col}">${esc(x.brand)}</div><div class="prod-model">${esc(x.model)}</div></div>
           <div class="specs">${specs}</div>
-          <div class="price"><b>${money(x.price)}</b>${x.msrp && x.msrp > x.price ? `<s>${money(x.msrp)}</s>` : ''}<span class="per">${whv ? money(Math.round(x.price / whv * 1000)) + '/kWh' : ''}</span></div>
+          ${priceHtml(x, whv ? money(Math.round(pr(x) / whv * 1000)) + '/kWh' : '')}
           <div class="prod-actions">
             <button class="btn sm primary" ${useAct}>Use</button>
             ${kind !== 'inv' ? `<button class="btn sm ${inCmp ? 'on' : ''}" data-act="cmp-bat" data-id="${x.id}">${inCmp ? '✓ Comparing' : 'Compare'}</button>` : ''}
@@ -529,13 +544,14 @@
       <div id="panels" class="page-head mt" style="--i:5;margin-top:34px"><div><div class="eyebrow">Catalog</div><h1 style="font-size:28px">Solar panels</h1></div>
         <div class="row wrap"><label class="toggle"><input type="checkbox" ${S.ui.black ? 'checked' : ''} data-in="black"><span class="sw"></span>All-black only</label>
         <select class="num" style="width:auto" data-in="panSort">${[['w', 'Watts'], ['ppw', '$ per watt'], ['eff', 'Efficiency'], ['size', 'Smallest']].map(([k, l]) => `<option value="${k}" ${S.ui.panSort === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+      <div style="--i:6">${priceBar()}</div>
       <div class="products" style="--i:6">${panelList(sp.panelId)}</div>
     </div>`;
   }
 
   function panelList(cur) {
     let list = D.panels.filter(p => !S.ui.black || (p.frame === 'Black' && p.back === 'Black'));
-    const s = { w: (a, b) => b.w - a.w, ppw: (a, b) => a.price / a.w - b.price / b.w, eff: (a, b) => b.eff - a.eff, size: (a, b) => a.L * a.W - b.L * b.W }[S.ui.panSort];
+    const s = { w: (a, b) => b.w - a.w, ppw: (a, b) => pr(a) / a.w - pr(b) / b.w, eff: (a, b) => b.eff - a.eff, size: (a, b) => a.L * a.W - b.L * b.W }[S.ui.panSort];
     list = [...list].sort(s);
     return list.map((x, i) => {
       const allB = x.frame === 'Black' && x.back === 'Black', inCmp = S.compare.pan.includes(x.id), l = links(x);
@@ -545,7 +561,7 @@
           <div><div class="prod-brand" style="color:${brandColor(x.brand)}">${esc(x.brand)}</div><div class="prod-model">${esc(x.model)}</div><div class="muted small">${esc(x.type)}</div></div>
           <div class="specs"><div class="spec"><b>${x.w} W</b><span>Power</span></div><div class="spec"><b>${x.eff}%</b><span>Efficiency</span></div><div class="spec"><b>${x.voc} V</b><span>Voc</span></div>
             <div class="spec"><b>${fmt(x.L, 1)}×${fmt(x.W, 1)}"</b><span>Size</span></div><div class="spec"><b>${x.lb} lb</b><span>Weight</span></div><div class="spec"><b>${x.colors.length > 1 ? x.colors.length + ' colors' : esc(x.colors[0])}</b><span>Colors</span></div></div>
-          <div class="price"><b>${money(x.price)}</b><span class="per">${money(x.price / x.w)}/W</span></div>
+          ${priceHtml(x, money(pr(x) / x.w) + '/W')}
           <div class="prod-actions"><button class="btn sm primary" data-act="use-panel" data-id="${x.id}">Use</button><button class="btn sm ${inCmp ? 'on' : ''}" data-act="cmp-pan" data-id="${x.id}">${inCmp ? '✓ Comparing' : 'Compare'}</button>
             <a class="btn sm" href="${l.store}" target="_blank" rel="noopener" data-stop>${IC.ext.replace('<svg', '<svg width="14" height="14"')} Shop</a></div>
         </div></article>`;
@@ -578,6 +594,7 @@
     return `<div class="stagger">
       <div class="page-head" style="--i:0"><div><div class="eyebrow">Side by side</div><h1>Compare</h1></div>
         <div class="seg">${[['bat', 'Batteries'], ['pan', 'Solar panels']].map(([k, l]) => `<button class="${t === k ? 'on' : ''}" data-act="cmp-tab" data-t="${k}">${l}</button>`).join('')}</div></div>
+      <div style="--i:1">${priceBar()}</div>
       ${t === 'bat' ? cmpBat() : cmpPan()}</div>`;
   }
   function findBat(id) { const s = byId(D.stations, id); if (s) return { k: 'station', x: s, wh: s.wh, out: s.out, surge: s.surge, solar: s.solarW, lb: s.lb }; const b = byId(D.banks, id); if (b) return { k: 'bank', x: b, wh: b.v * b.ah, out: Math.round(b.contA * b.v), surge: Math.round(b.peakA * b.v), solar: null, lb: b.lb }; return null; }
@@ -591,16 +608,16 @@
 
   function cmpBat() {
     const items = S.compare.bat.map(findBat).filter(Boolean);
-    items.forEach(i => { i.ppk = i.x.price / i.wh * 1000; i.whlb = i.wh / i.lb; });
+    items.forEach(i => { i.ppk = pr(i.x) / i.wh * 1000; i.whlb = i.wh / i.lb; });
     const rows = [
-      ['Price', i => money(i.x.price), i => i.x.price, true], ['Capacity', i => fmtWh(i.wh), i => i.wh], ['Continuous output', i => fmtW(i.out), i => i.out], ['Surge', i => fmtW(i.surge), i => i.surge],
+      ['Price', i => money(pr(i.x)), i => pr(i.x), true], ['Capacity', i => fmtWh(i.wh), i => i.wh], ['Continuous output', i => fmtW(i.out), i => i.out], ['Surge', i => fmtW(i.surge), i => i.surge],
       ['Solar input', i => i.solar ? fmtW(i.solar) : 'via inverter', i => i.solar || 0], ['$ per kWh', i => money(Math.round(i.ppk)), i => i.ppk, true], ['Weight', i => i.lb + ' lb', i => i.lb, true], ['Wh per lb', i => fmt(i.whlb, 1), i => i.whlb],
       ['Expandable', i => i.k === 'station' ? (i.x.exp.length ? 'to ' + fmtWh(i.wh + Math.max(...i.x.exp.map(e => e.wh * e.max))) : 'No') : `${i.x.maxP}× → ${fmtWh(i.wh * i.x.maxP)}`, i => 0], ['120/240V', i => i.k === 'station' ? (i.x.ac240 ? 'Yes' : 'No') : 'Depends on inverter', () => 0]
     ];
     const table = items.length ? `<div class="table-wrap"><table class="ctable"><tr><th></th>${items.map(i => `<td style="text-align:center"><div data-act="detail" data-kind="${i.k}" data-id="${i.x.id}" style="cursor:pointer">${media(i.k, i.x)}</div><div class="prod-brand" style="color:${brandColor(i.x.brand)}">${esc(i.x.brand)}</div><b>${esc(i.x.model)}</b><div><button class="btn sm ghost" data-act="cmp-bat" data-id="${i.x.id}">Remove</button></div></td>`).join('')}</tr>
       ${rows.map(([l, f, v, low]) => { const vals = items.map(v); const best = low ? Math.min(...vals) : Math.max(...vals); return `<tr><th>${l}</th>${items.map(i => `<td class="${items.length > 1 && v(i) === best && best ? 'best' : ''}">${f(i)}</td>`).join('')}</tr>`; }).join('')}</table></div>` : `<div class="empty">Add batteries with “Compare” in the catalog or tap dots on the chart below.</div>`;
 
-    const pts = D.stations.map(s => ({ x: s.wh / 1000, y: s.price, r: 5 + Math.sqrt(s.out) / 9, color: brandColor(s.brand), hl: S.compare.bat.includes(s.id), click: `cmpdot:${s.id}`, tip: `<b>${s.brand} ${s.model}</b><br>${fmtWh(s.wh)} · ${fmtW(s.out)}<br>${money(s.price)} · ${money(Math.round(s.price / s.wh * 1000))}/kWh` }));
+    const pts = D.stations.map(s => ({ x: s.wh / 1000, y: pr(s), r: 5 + Math.sqrt(s.out) / 9, color: brandColor(s.brand), hl: S.compare.bat.includes(s.id), click: `cmpdot:${s.id}`, tip: `<b>${s.brand} ${s.model}</b><br>${fmtWh(s.wh)} · ${fmtW(s.out)}<br>${money(pr(s))} · ${money(Math.round(pr(s) / s.wh * 1000))}/kWh` }));
     const brands = [...new Set(D.stations.map(s => s.brand))];
     return `<div class="card" style="--i:1">${table}</div>
       ${items.length ? `<div class="grid g3 mt" style="--i:2">
@@ -610,16 +627,16 @@
       <div class="card mt" style="--i:3"><div class="card-head"><div><h2>Price vs. capacity — every power station</h2><div class="muted small">Dot size = output power · dashed lines = $ per kWh · tap a dot to add/remove it</div></div></div>
         ${R.scatter({ pts, xLabel: 'Capacity (kWh)', yLabel: 'Price', ySuffix: '$', guides: [{ slope: 300, label: '$300/kWh' }, { slope: 600, label: '$600/kWh' }, { slope: 1000, label: '$1,000/kWh' }] })}
         <div class="legend mt-s">${brands.map(b => `<span><i style="background:${brandColor(b)}"></i>${esc(b)}</span>`).join('')}</div></div>
-      <div class="card mt" style="--i:4"><div class="card-head"><h2>Server-rack value</h2><span class="muted small">5 kWh-class modules</span></div>${hbars(D.banks.filter(b => b.form === 'rack' && b.v > 40).map(b => ({ x: b, ppk: b.price / (b.v * b.ah) * 1000 })), 'ppk', v => money(Math.round(v)) + '/kWh', true)}</div>`;
+      <div class="card mt" style="--i:4"><div class="card-head"><h2>Server-rack value</h2><span class="muted small">5 kWh-class modules</span></div>${hbars(D.banks.filter(b => b.form === 'rack' && b.v > 40).map(b => ({ x: b, ppk: pr(b) / (b.v * b.ah) * 1000 })), 'ppk', v => money(Math.round(v)) + '/kWh', true)}</div>`;
   }
 
   function cmpPan() {
-    const items = S.compare.pan.map(id => byId(D.panels, id)).filter(Boolean).map(x => ({ x, ppw: x.price / x.w, wft: x.w / (x.L * x.W / 144), w: x.w, eff: x.eff }));
-    const rows = [['Price', i => money(i.x.price), i => i.x.price, true], ['Power', i => i.x.w + ' W', i => i.x.w], ['$ per watt', i => money(i.ppw), i => i.ppw, true], ['Efficiency', i => i.x.eff + '%', i => i.x.eff], ['Watts per ft²', i => fmt(i.wft, 1), i => i.wft],
+    const items = S.compare.pan.map(id => byId(D.panels, id)).filter(Boolean).map(x => ({ x, ppw: pr(x) / x.w, wft: x.w / (x.L * x.W / 144), w: x.w, eff: x.eff }));
+    const rows = [['Price', i => money(pr(i.x)), i => pr(i.x), true], ['Power', i => i.x.w + ' W', i => i.x.w], ['$ per watt', i => money(i.ppw), i => i.ppw, true], ['Efficiency', i => i.x.eff + '%', i => i.x.eff], ['Watts per ft²', i => fmt(i.wft, 1), i => i.wft],
       ['Size', i => `${fmt(i.x.L, 1)} × ${fmt(i.x.W, 1)} × ${i.x.D}"`, () => 0], ['Weight', i => i.x.lb + ' lb', i => i.x.lb, true], ['Voc / Vmp', i => `${i.x.voc} / ${i.x.vmp} V`, () => 0], ['Isc', i => i.x.isc + ' A', () => 0], ['Frame / back', i => `${i.x.frame} / ${i.x.back}`, () => 0], ['All black', i => i.x.frame === 'Black' && i.x.back === 'Black' ? '✓ Yes' : 'No', () => 0]];
     const table = items.length ? `<div class="table-wrap"><table class="ctable"><tr><th></th>${items.map(i => `<td style="text-align:center"><div style="width:110px;margin:auto;cursor:pointer" data-act="detail" data-kind="panel" data-id="${i.x.id}">${media('panel', i.x)}</div><div class="prod-brand" style="color:${brandColor(i.x.brand)}">${esc(i.x.brand)}</div><b>${esc(i.x.model)}</b><div><button class="btn sm ghost" data-act="cmp-pan" data-id="${i.x.id}">Remove</button></div></td>`).join('')}</tr>
       ${rows.map(([l, f, v, low]) => { const vals = items.map(v); const best = low ? Math.min(...vals) : Math.max(...vals); return `<tr><th>${l}</th>${items.map(i => `<td class="${items.length > 1 && v(i) === best && best ? 'best' : ''}">${f(i)}</td>`).join('')}</tr>`; }).join('')}</table></div>` : `<div class="empty">Add panels from the Solar tab.</div>`;
-    const pts = D.panels.map(x => ({ x: x.eff, y: x.price / x.w, r: 4 + x.w / 50, color: x.frame === 'Black' && x.back === 'Black' ? '#f6c66b' : '#9aa4b2', hl: S.compare.pan.includes(x.id), click: `cmppan:${x.id}`, tip: `<b>${x.brand} ${x.model}</b><br>${x.w} W · ${x.eff}%<br>${money(x.price / x.w)}/W` }));
+    const pts = D.panels.map(x => ({ x: x.eff, y: pr(x) / x.w, r: 4 + x.w / 50, color: x.frame === 'Black' && x.back === 'Black' ? '#f6c66b' : '#9aa4b2', hl: S.compare.pan.includes(x.id), click: `cmppan:${x.id}`, tip: `<b>${x.brand} ${x.model}</b><br>${x.w} W · ${x.eff}%<br>${money(pr(x) / x.w)}/W` }));
     return `<div class="card" style="--i:1">${table}</div>
       ${items.length ? `<div class="grid g3 mt" style="--i:2"><div class="card"><h3>$ per watt</h3><div class="mt-s">${hbars(items, 'ppw', v => money(v), true)}</div></div><div class="card"><h3>Efficiency</h3><div class="mt-s">${hbars(items, 'eff', v => v + '%')}</div></div><div class="card"><h3>Watts per ft²</h3><div class="mt-s">${hbars(items, 'wft', v => fmt(v, 1))}</div></div></div>` : ''}
       <div class="card mt" style="--i:3"><div class="card-head"><div><h2>Cost vs. efficiency</h2><div class="muted small">Gold = all black · dot size = watts</div></div></div>
@@ -670,19 +687,19 @@
     if (!x) return '';
     const l = links(x); let kv = '', extra = '', use = '';
     if (kind === 'station') {
-      kv = [['Capacity', fmtWh(x.wh)], ['Continuous AC', `${fmtW(x.out)} · ${fmt(x.out / 120, 1)} A`], ['Surge', `${fmtW(x.surge)} · ${fmt(x.surge / 120, 1)} A`], ['AC voltage', x.ac240 ? '120 / 240 V' : '120 V'], ['Solar input', `${fmtW(x.solarW)} · ${x.voc[0]}–${x.voc[1]} V`], ['Weight', x.lb + ' lb'], ['$ per kWh', money(Math.round(x.price / x.wh * 1000))], ['Wh per lb', fmt(x.wh / x.lb, 1)]];
-      extra = x.exp.length ? `<h3 class="mt">Expansion batteries</h3><table class="ctable mt-s"><tr><th>Model</th><th>Each</th><th>Price</th><th>Max</th><th>Total</th></tr>${x.exp.map(e => `<tr><td>${esc(e.model)}${e.est ? ' <span class="dim">est.</span>' : ''}</td><td>${fmtWh(e.wh)}</td><td>${money(e.price)}</td><td>${e.max}</td><td>${fmtWh(x.wh + e.wh * e.max)}</td></tr>`).join('')}</table>` : `<div class="note mt">Not expandable — capacity is fixed.</div>`;
+      kv = [['Capacity', fmtWh(x.wh)], ['Continuous AC', `${fmtW(x.out)} · ${fmt(x.out / 120, 1)} A`], ['Surge', `${fmtW(x.surge)} · ${fmt(x.surge / 120, 1)} A`], ['AC voltage', x.ac240 ? '120 / 240 V' : '120 V'], ['Solar input', `${fmtW(x.solarW)} · ${x.voc[0]}–${x.voc[1]} V`], ['Weight', x.lb + ' lb'], ['$ per kWh', money(Math.round(pr(x) / x.wh * 1000))], ['Wh per lb', fmt(x.wh / x.lb, 1)]];
+      extra = x.exp.length ? `<h3 class="mt">Expansion batteries</h3><table class="ctable mt-s"><tr><th>Model</th><th>Each</th><th>Price</th><th>Max</th><th>Total</th></tr>${x.exp.map(e => `<tr><td>${esc(e.model)}${e.est ? ' <span class="dim">est.</span>' : ''}</td><td>${fmtWh(e.wh)}</td><td>${money(e.price)}${onSale(e) ? ` <span class="dim">(list ${money(e.msrp)})</span>` : ''}</td><td>${e.max}</td><td>${fmtWh(x.wh + e.wh * e.max)}</td></tr>`).join('')}</table>` : `<div class="note mt">Not expandable — capacity is fixed.</div>`;
       use = `data-act="use-station" data-id="${x.id}"`;
     } else if (kind === 'bank') {
       const wh = x.v * x.ah;
-      kv = [['Per module', fmtWh(wh)], ['Voltage', `${x.v} V (${nominalV(x.v)}V nominal)`], ['BMS continuous', `${x.contA} A · ${fmtW(x.contA * x.v)}`], ['BMS peak', `${x.peakA} A (est.)`], ['Max parallel', `${x.maxP} → ${fmtWh(wh * x.maxP)}`], ['Weight', x.lb + ' lb'], ['Warranty', x.warranty], ['$ per kWh', money(Math.round(x.price / wh * 1000))]];
+      kv = [['Per module', fmtWh(wh)], ['Voltage', `${x.v} V (${nominalV(x.v)}V nominal)`], ['BMS continuous', `${x.contA} A · ${fmtW(x.contA * x.v)}`], ['BMS peak', `${x.peakA} A (est.)`], ['Max parallel', `${x.maxP} → ${fmtWh(wh * x.maxP)}`], ['Weight', x.lb + ' lb'], ['Warranty', x.warranty], ['$ per kWh', money(Math.round(pr(x) / wh * 1000))]];
       extra = `<div class="note mt">${esc(x.feat)}. Pair with a ${nominalV(x.v)}V inverter — e.g. ${D.inverters.filter(i => i.sysV === nominalV(x.v)).map(i => i.brand + ' ' + i.model).join(', ')}.</div>`;
       use = `data-act="use-bank" data-id="${x.id}"`;
     } else if (kind === 'inv') {
       kv = [['Continuous', fmtW(x.out)], ['Surge', fmtW(x.surge)], ['Battery bus', x.sysV + ' V'], ['AC output', x.ac240 ? '120/240 V split phase' : '120 V'], ['Solar MPPT', x.pv ? fmtW(x.pv) : 'None — add a charge controller'], ['Max PV voltage', x.voc ? x.voc + ' V' : '—']];
       use = `data-act="use-inv" data-id="${x.id}"`;
     } else {
-      kv = [['Power', x.w + ' W'], ['Efficiency', x.eff + '%'], ['Voc / Vmp', `${x.voc} / ${x.vmp} V`], ['Isc / Imp', `${x.isc} / ${x.imp} A`], ['Size', `${fmt(x.L, 1)} × ${fmt(x.W, 1)} × ${x.D} in`], ['Size (mm)', `${Math.round(x.L * 25.4)} × ${Math.round(x.W * 25.4)}`], ['Weight', x.lb + ' lb'], ['$ per watt', money(x.price / x.w)], ['Frame', x.frame], ['Backsheet', x.back], ['Cells', x.cells], ['Color options', x.colors.join(', ')]];
+      kv = [['Power', x.w + ' W'], ['Efficiency', x.eff + '%'], ['Voc / Vmp', `${x.voc} / ${x.vmp} V`], ['Isc / Imp', `${x.isc} / ${x.imp} A`], ['Size', `${fmt(x.L, 1)} × ${fmt(x.W, 1)} × ${x.D} in`], ['Size (mm)', `${Math.round(x.L * 25.4)} × ${Math.round(x.W * 25.4)}`], ['Weight', x.lb + ' lb'], ['$ per watt', money(pr(x) / x.w)], ['Frame', x.frame], ['Backsheet', x.back], ['Cells', x.cells], ['Color options', x.colors.join(', ')]];
       use = `data-act="use-panel" data-id="${x.id}"`;
     }
     const cmpKey = kind === 'panel' ? 'pan' : 'bat', inCmp = S.compare[cmpKey].includes(x.id);
@@ -691,8 +708,8 @@
         <div class="field mt"><label>Product photo URL (optional — paste an image link to show the real photo)</label><div class="row"><input class="num" id="photoUrl" placeholder="https://…jpg" value="${esc(S.photos[x.id] || '')}"><button class="btn sm" data-act="photo" data-id="${x.id}">Save</button></div></div></div>
       <div>
         <div class="prod-brand" style="color:${brandColor(x.brand)}">${esc(x.brand)}</div><h2 style="font-size:24px;margin:4px 0 8px">${esc(x.model)}</h2>
-        <div class="price"><b>${money(x.price)}</b>${x.msrp && x.msrp > x.price ? `<s>${money(x.msrp)}</s><span class="chip green">${Math.round((1 - x.price / x.msrp) * 100)}% off list</span>` : ''}${x.est ? '<span class="chip">estimate</span>' : ''}</div>
-        <div class="muted small" style="margin:4px 0 14px">Typical price Nov 2026 — sales swing these a lot.</div>
+        <div class="price"><b>${money(x.price)}</b>${onSale(x) ? `<s>${money(x.msrp)}</s><span class="chip sale">Sale −${Math.round((1 - x.price / x.msrp) * 100)}%</span>` : ''}${x.est ? '<span class="chip">estimate</span>' : ''}</div>
+        <div class="muted small" style="margin:4px 0 14px">${onSale(x) ? `Sale price seen around Black Friday 2026 — the regular list price is ${money(x.msrp)}.` : x.msrp ? 'Selling at list price.' : 'Typical street price; no separate list price on file.'}</div>
         <div class="kv">${kv.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
         ${x.note ? `<div class="note mt">${esc(x.note)}</div>` : ''}
         ${extra}
@@ -712,12 +729,12 @@
         <div class="detail-img">${s.type === 'station' ? media('station', st, { exp: sys.expN }) : media('bank', b, { count: sys.n })}</div>
         <div>${s.type === 'station' ? `
           <div class="field"><label>Power station</label><select class="num" data-in="sys" data-f="stationId">${D.stations.map(x => `<option value="${x.id}" ${x.id === st.id ? 'selected' : ''}>${esc(x.brand + ' ' + x.model)} — ${fmtWh(x.wh)}</option>`).join('')}</select></div>
-          ${st.exp.length ? `<div class="field mt-s"><label>Expansion battery</label><select class="num" data-in="sys" data-f="expIdx">${st.exp.map((e, i) => `<option value="${i}" ${i === (s.expIdx || 0) ? 'selected' : ''}>${esc(e.model)} — ${fmtWh(e.wh)} · ${money(e.price)}</option>`).join('')}</select></div>
+          ${st.exp.length ? `<div class="field mt-s"><label>Expansion battery</label><select class="num" data-in="sys" data-f="expIdx">${st.exp.map((e, i) => `<option value="${i}" ${i === (s.expIdx || 0) ? 'selected' : ''}>${esc(e.model)} — ${fmtWh(e.wh)} · ${money(pr(e))}</option>`).join('')}</select></div>
           <div class="row between mt-s"><span class="muted">Expansion units (max ${opt.max})</span><div class="stepper"><button data-act="exp-n" data-d="-1">−</button><span>${sys.expN}</span><button data-act="exp-n" data-d="1">+</button></div></div>` : '<div class="note mt-s">This unit isn’t expandable.</div>'}` : `
           <div class="field"><label>Battery module</label><select class="num" data-in="sys" data-f="bankId">${D.banks.map(x => `<option value="${x.id}" ${x.id === b.id ? 'selected' : ''}>${esc(x.brand + ' ' + x.model)}</option>`).join('')}</select></div>
           <div class="row between mt-s"><span class="muted">Modules in parallel (max ${b.maxP})</span><div class="stepper"><button data-act="bank-n" data-d="-1">−</button><span>${sys.n}</span><button data-act="bank-n" data-d="1">+</button></div></div>
           <div class="field mt-s"><label>Inverter (${nominalV(b.v)}V)</label><select class="num" data-in="sys" data-f="invId">${invs.map(x => `<option value="${x.id}" ${x.id === sys.inv.id ? 'selected' : ''}>${esc(x.brand + ' ' + x.model)} — ${fmtW(x.out)}</option>`).join('')}</select></div>
-          ${!sys.inv.pv ? `<div class="field mt-s"><label>Solar charge controller</label><select class="num" data-in="sys" data-f="mpptId">${D.mppts.map(x => `<option value="${x.id}" ${x.id === (sys.mppt || {}).id ? 'selected' : ''}>${esc(x.brand + ' ' + x.model)} — ${money(x.price)}</option>`).join('')}</select></div>` : ''}`}
+          ${!sys.inv.pv ? `<div class="field mt-s"><label>Solar charge controller</label><select class="num" data-in="sys" data-f="mpptId">${D.mppts.map(x => `<option value="${x.id}" ${x.id === (sys.mppt || {}).id ? 'selected' : ''}>${esc(x.brand + ' ' + x.model)} — ${money(pr(x))}</option>`).join('')}</select></div>` : ''}`}
           <div class="kv mt">${[['Capacity', fmtWh(sys.wh)], ['Continuous', fmtW(sys.contW)], ['Surge', fmtW(sys.surgeW)], ['System price', money(sys.price)]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
           <button class="btn primary mt" style="width:100%" data-close>Done</button>
         </div></div>`;
@@ -768,6 +785,7 @@
       case 'cmp-bat': case 'cmp-pan': { const k = a === 'cmp-bat' ? 'bat' : 'pan', arr = S.compare[k], i = arr.indexOf(el.dataset.id); if (i >= 0) arr.splice(i, 1); else { arr.push(el.dataset.id); if (arr.length > 5) arr.shift(); } if (sheet.classList.contains('open')) { const d = sheetBody.querySelector('.detail [data-act^="use-"]'); if (d) sheetBody.innerHTML = detailSheet(k === 'pan' ? 'panel' : (byId(D.stations, el.dataset.id) ? 'station' : 'bank'), el.dataset.id); } render(false); toast(i >= 0 ? 'Removed from compare' : 'Added to compare'); break; }
       case 'detail': openSheet(detailSheet(el.dataset.kind, el.dataset.id)); break;
       case 'photo': { const u = $('#photoUrl').value.trim(); if (u) S.photos[el.dataset.id] = u; else delete S.photos[el.dataset.id]; save(); render(false); const k = el.closest('.detail'); openSheet(detailSheet(byId(D.stations, el.dataset.id) ? 'station' : byId(D.banks, el.dataset.id) ? 'bank' : byId(D.inverters, el.dataset.id) ? 'inv' : 'panel', el.dataset.id)); toast(u ? 'Photo saved' : 'Photo removed'); break; }
+      case 'pmode': S.ui.priceMode = el.dataset.m; render(false); toast(S.ui.priceMode === 'list' ? 'Showing list prices' : 'Showing deal prices'); break;
       case 'bat-tab': S.ui.batTab = el.dataset.t; S.ui.brand = 'All'; render(false); break;
       case 'brand': S.ui.brand = el.dataset.b; render(false); break;
       case 'cmp-tab': S.ui.cmpTab = el.dataset.t; render(false); break;

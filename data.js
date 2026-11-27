@@ -23,7 +23,8 @@ window.SB_DATA = (() => {
     'Qcells':      { site: 'https://us.qcells.com', color: '#ff2f55' },
     'Rich Solar':  { site: 'https://richsolar.com', color: '#f59e0b' },
     'CertainTeed': { site: 'https://www.certainteed.com', color: '#0e7490' },
-    'Peimar':      { site: 'https://www.peimar.com', color: '#16a34a' }
+    'Peimar':      { site: 'https://www.peimar.com', color: '#16a34a' },
+    'Pecron':      { site: 'https://www.pecron.com', color: '#ef4444' }
   };
 
   /* Devices: w = running watts, s = startup (surge) watts, d = duty cycle (share of time the motor/element is actually on),
@@ -160,7 +161,16 @@ window.SB_DATA = (() => {
     { id: 'b-ac300', brand: 'Bluetti', model: 'AC300 + B300K', wh: 2764.8, out: 3000, surge: 6000, solarW: 2400, voc: [12, 150], lb: 81, price: 1599, msrp: 2499, note: 'AC300 is an inverter module — price includes one B300K battery.',
       exp: [{ model: 'B300K', wh: 2764.8, price: 999, max: 3 }, { model: 'B500K', wh: 5120, price: 1999, max: 3 }] },
     { id: 'b-apex300', brand: 'Bluetti', model: 'Apex 300', wh: 2764.8, out: 3840, surge: 7680, solarW: 2400, voc: [12, 150], lb: 85, price: 1999, msrp: 2999, est: true,
-      exp: [{ model: 'B300K', wh: 2764.8, price: 999, max: 6, est: true }, { model: 'B500K', wh: 5120, price: 1999, max: 6, est: true }] }
+      exp: [{ model: 'B300K', wh: 2764.8, price: 999, max: 6, est: true }, { model: 'B500K', wh: 5120, price: 1999, max: 6, est: true }] },
+    { id: 'a-s5000', brand: 'Anker SOLIX', model: 'S5000', wh: 5024, out: 4500, surge: 8000, solarW: 3000, voc: [11, 165], ac240: true, lb: 97, price: 2499.99, msrp: 3599.99, url: 'https://www.ankersolix.com/products/s5000-portable-power-station', note: 'Launched Oct 27, 2026. $2,499.99 is the launch/holiday price; list is $3,599.99. 120/240V from one unit, 314Ah LFP cells, 5-yr warranty.',
+      exp: [{ model: 'S5000 Expansion Battery', wh: 5024, price: 1995, msrp: 2500, max: 5, est: true }] },
+    { id: 'a-e10', brand: 'Anker SOLIX', model: 'E10 Whole-Home (1× B6000)', wh: 6144, out: 7680, surge: 22800, solarW: 9000, voc: [30, 450], ac240: true, lb: 190.6, price: 3999, msrp: 4299, url: 'https://www.ankersolix.com/products/e10', note: 'Installed whole-home system (power module + battery). 10 kW turbo output with 2+ batteries; transfer switch / Power Dock sold separately. Up to 90 kWh with three E10s.',
+      exp: [{ model: 'B6000 Battery Module', wh: 6144, price: 2000, msrp: 2499, max: 4 }] },
+    { id: 'e-dpux', brand: 'EcoFlow', model: 'DELTA Pro Ultra X (2 batteries)', wh: 12288, out: 12000, surge: 18000, solarW: 10000, voc: [60, 500], ac240: true, lb: 298, price: 7899, msrp: 9083.99, est: true, url: 'https://offgridstores.com/collections/globo-basis-collection/products/ecoflow-delta-pro-ultra-x-inverter-2-x-batteries', note: 'Installed whole-home system. Surge and solar-input figures here are estimates. Up to 36 kW / 184 kWh with three inverters.',
+      exp: [{ model: 'DELTA Pro Ultra X Battery', wh: 6144, price: 3399, max: 8, est: true }] },
+    { id: 'p-f5000', brand: 'Pecron', model: 'F5000LFP', wh: 5120, out: 7200, surge: 10800, solarW: 4000, voc: [60, 450], ac240: true, lb: 120, price: 2199, est: true, url: 'https://shopsolarkits.com/products/pecron-f5000', note: '120/240V from a single unit with built-in battery heaters. Surge, solar and weight are estimates.',
+      exp: [{ model: 'EXP5000 Battery', wh: 5120, price: 1299, max: 4, est: true }] },
+    { id: 'b-elite300', brand: 'Bluetti', model: 'Elite 300', wh: 3014, out: 2400, surge: 4800, solarW: 1200, voc: [12, 60], lb: 58, price: 1439, msrp: 1599, est: true, note: '4,800 W is Bluetti\'s power-lifting figure for resistive loads; motor surge may be lower. Has a TT-30 RV outlet.', exp: [] }
   ];
 
   /* Battery banks: server-rack / wall / 12V modules. contA = continuous BMS amps, peakA = short surge amps, maxP = max in parallel */
