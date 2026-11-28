@@ -117,7 +117,7 @@
         kind: 'station', prod: st, opt, expN: n,
         name: `${st.brand} ${st.model}`, sub: n ? `+ ${n}× ${opt.model}` : 'Single unit',
         wh: st.wh + (opt ? n * opt.wh : 0), contW: st.out, surgeW: st.surge, ac240: !!st.ac240,
-        solarW: st.solarW, vocMax: st.voc[1], vminIn: st.voc[0], price: pr(st) + (opt ? n * pr(opt) : 0),
+        solarW: st.solarW, vocMax: st.voc[1], vminIn: st.voc[0], inputs: st.inputs, price: pr(st) + (opt ? n * pr(opt) : 0),
         ctrl: 'Built-in MPPT', est: st.est || (n && opt.est), limitCont: 'inverter', limitSurge: 'inverter'
       };
     }
@@ -195,29 +195,42 @@
 
   function solar(p, sys, an) {
     const sp = p.solar, pan = byId(D.panels, sp.panelId) || D.panels[0], n = Math.max(0, sp.count);
-    const arrayW = n * pan.w, inW = Math.min(arrayW, sys.solarW);
+    const arrayW = n * pan.w;
     const psh = D.sun[sp.mount];
-    const daily = psh.map(h => inW * h * sp.derate);
     const kCold = 1 + 0.0029 * (25 - sp.tmin);
     const vocC = pan.voc * kCold;
-    const maxS = Math.max(1, Math.floor(sys.vocMax / vocC));
-    let S = 1;
-    for (let s = Math.min(n, maxS); s >= 1; s--) if (n % s === 0) { S = s; break; }
-    if (S === 1 && n > 1 && pan.vmp < sys.vminIn) S = Math.min(n, maxS);
-    const Pn = n ? Math.ceil(n / S) : 0;
-    const uneven = n % S !== 0;
+    const inputs = sys.inputs || [{ name: sys.ctrl, vmin: sys.vminIn, vmax: sys.vocMax, w: sys.solarW, a: Infinity }];
+    // fill each solar input in turn: best series × parallel layout within its voltage, current and watt limits
+    let left = n; const plan = [];
+    inputs.forEach(inp => {
+      if (left <= 0) return plan.push({ inp, S: 0, P: 0, used: 0, eff: 0 });
+      const maxS = Math.min(left, Math.floor(inp.vmax / vocC));
+      const minS = Math.max(1, Math.ceil(inp.vmin / pan.vmp));
+      const maxP = isFinite(inp.a) ? Math.floor(inp.a / pan.isc) : left;
+      let best = { inp, S: 0, P: 0, used: 0, eff: 0 };
+      for (let S = minS; S <= maxS; S++) for (let P = 1; P <= maxP && S * P <= left; P++) {
+        const used = S * P, eff = Math.min(used * pan.w, inp.w);
+        // more usable watts wins; then use more panels (oversizing is fine); then fewer parallel strings
+        if (eff > best.eff || (eff === best.eff && (used > best.used || (used === best.used && P < best.P)))) best = { inp, S, P, used, eff };
+      }
+      // with unlimited current, any remaining panels just add parallel strings (clipped)
+      if (!isFinite(inp.a) && best.S && left > best.used) { best.P = Math.floor(left / best.S); best.used = best.S * best.P; }
+      left -= best.used; plan.push(best);
+    });
+    const unused = left;
+    const inW = Math.min(plan.reduce((s, x) => s + x.eff, 0), sys.solarW);
+    const daily = psh.map(h => inW * h * sp.derate);
     const fit = roofFit(sp, pan);
     const notes = [];
-    if (S * vocC > sys.vocMax) notes.push({ t: 'red', m: `A single ${pan.model} hits ${fmt(vocC, 1)} V in the cold — above the ${sys.vocMax} V input limit. Pick a lower-voltage panel.` });
-    if (n && S * pan.vmp < sys.vminIn) notes.push({ t: 'warn', m: `String voltage ${fmt(S * pan.vmp, 1)} V is under the ~${fmt(sys.vminIn)} V the charger needs to start. Wire more panels in series.` });
-    if (arrayW > sys.solarW) notes.push({ t: 'warn', m: `Array is ${fmtW(arrayW)} but ${sys.ctrl} accepts ${fmtW(sys.solarW)} — the extra is clipped (oversizing ~20–30% is fine for winter).` });
+    if (n && vocC > Math.max(...inputs.map(i => i.vmax))) notes.push({ t: 'red', m: `A single ${pan.model} hits ${fmt(vocC, 1)} V in the cold — above every solar input's limit. Pick a lower-voltage panel.` });
+    if (unused > 0) notes.push({ t: 'red', m: `${unused} panel${unused > 1 ? 's' : ''} can't be connected — ${inputs.length > 1 ? 'both solar inputs are' : 'the solar input is'} at ${isFinite(inputs[0].a) ? 'their voltage/current limits' : 'its limit'} with ${pan.w} W panels. Use higher-voltage panels or add a second charger.` });
+    if (n && plan.some(x => x.used && x.used * pan.w > x.inp.w)) notes.push({ t: 'warn', m: `Some inputs get more panel watts than they accept — the extra is clipped (oversizing ~20–30% helps in winter).` });
     if (n > fit.fit) notes.push({ t: 'red', m: `${n} panels won't fit — the roof holds ${fit.fit} of these in ${fit.o}.` });
-    if (uneven) notes.push({ t: 'warn', m: `${n} panels can't split into equal strings at ${S} in series; the last string is short. Use a count divisible by ${S}.` });
-    if (!pan.frame || pan.frame !== 'Black' || pan.back !== 'Black') notes.push({ t: 'info', m: `${pan.model} is not all-black (${pan.frame} frame, ${pan.back.toLowerCase()} back).` });
+    if (pan.frame !== 'Black' || pan.back !== 'Black') notes.push({ t: 'info', m: `${pan.model} is not all-black (${pan.frame} frame, ${pan.back.toLowerCase()} back).` });
     const charge = inW * sp.derate;
+    const main = plan.find(x => x.used) || { S: 0, P: 0 };
     return {
-      pan, n, arrayW, inW, psh, daily, kCold, vocC, S, P: Pn, uneven, fit, notes,
-      stringVoc: S * vocC, stringVmp: S * pan.vmp, current: Pn * pan.isc,
+      pan, n, arrayW, inW, psh, daily, kCold, vocC, plan, unused, fit, notes, S: main.S, P: main.P,
       cost: n * pr(pan), area: n * pan.L * pan.W / 144,
       cover: daily.map(d => an.drawDay ? Math.min(1, d * 0.95 / an.drawDay) : 1),
       rechargeH: charge ? an.usable / (charge * 0.95) : Infinity
@@ -554,13 +567,14 @@
           <div class="mt-s"><div class="range-val"><span>System losses (derate)</span><b>${Math.round(sp.derate * 100)}%</b></div><input type="range" min="0.6" max="0.9" step="0.01" value="${sp.derate}" style="--p:${(sp.derate - 0.6) / 0.3 * 100}%" data-in="solar" data-f="derate"></div>
         </div>
         <div class="card">
-          <div class="card-head"><h2>Wiring</h2><span class="chip cyan">${sol.S}S${sol.P}P</span></div>
-          <div class="muted small">${sol.S} in series × ${sol.P} parallel string${sol.P > 1 ? 's' : ''} into ${esc(sys.ctrl)}</div>
-          <div class="meter mt-s ${sol.stringVoc > sys.vocMax ? 'red' : 'green'}"><i data-k="m-voc" data-mw="${clamp(sol.stringVoc / sys.vocMax * 100, 0, 100)}"></i></div>
-          <div class="meter-legend"><span>Cold Voc ${fmt(sol.stringVoc, 1)} V</span><span>max ${sys.vocMax} V</span></div>
-          <div class="meter mt-s ${sol.arrayW > sys.solarW ? '' : 'green'}"><i data-k="m-pw" data-mw="${clamp(sol.arrayW / sys.solarW * 100, 0, 100)}"></i></div>
-          <div class="meter-legend"><span>Array ${fmtW(sol.arrayW)}</span><span>input ${fmtW(sys.solarW)}</span></div>
-          <div class="muted small mt-s">Vmp ${fmt(sol.stringVmp, 1)} V · Isc ${fmt(sol.current, 1)} A · cold factor ×${fmt(sol.kCold, 2)}</div>
+          <div class="card-head"><h2>Wiring</h2><span class="chip cyan">${fmtW(sol.inW)} usable</span></div>
+          ${sol.plan.map((x, i) => `<div class="${i ? 'mt' : ''}">
+            <div class="row between"><b class="small">${esc(x.inp.name)}</b><span class="chip ${x.used ? 'cyan' : ''}">${x.used ? `${x.S}S${x.P}P · ${x.used} panel${x.used > 1 ? 's' : ''}` : 'unused'}</span></div>
+            <div class="muted small">${x.inp.vmin}–${x.inp.vmax} V · ${fmtW(x.inp.w)}${isFinite(x.inp.a) ? ` · ${x.inp.a} A max` : ''}</div>
+            ${x.used ? `<div class="meter mt-s green"><i data-k="m-voc${i}" data-mw="${clamp(x.S * sol.vocC / x.inp.vmax * 100, 0, 100)}"></i></div>
+            <div class="meter-legend"><span>Cold Voc ${fmt(x.S * sol.vocC, 1)} V${isFinite(x.inp.a) ? ` · ${fmt(x.P * sol.pan.isc, 1)} A` : ''}</span><span>${fmtW(Math.min(x.used * sol.pan.w, x.inp.w))} of ${fmtW(x.inp.w)}</span></div>` : ''}
+          </div>`).join('')}
+          <div class="muted small mt-s">Cold factor ×${fmt(sol.kCold, 2)} at ${sp.tmin} °C${sol.unused ? ` · <span style="color:var(--red)">${sol.unused} not connected</span>` : ''}</div>
         </div>
       </div>
 
